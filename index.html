@@ -942,9 +942,9 @@
       </div>
 
       <div class="swipe-wrap" id="pracSwipeWrap">
-        <div class="card swipe-peek" id="pracPeekPrev" aria-hidden="true"></div>
+        <div class="card swipe-peek" id="pracPeekPrev" aria-hidden="true" inert></div>
         <div class="card" id="pracCard"></div>
-        <div class="card swipe-peek" id="pracPeekNext" aria-hidden="true"></div>
+        <div class="card swipe-peek" id="pracPeekNext" aria-hidden="true" inert></div>
       </div>
     </div>
 
@@ -1313,12 +1313,18 @@ D、指针越界
       return a;
     }
 
+    // MathJax 排版串行执行，返回 Promise（未加载 MathJax 或关闭公式时立即完成）
+    var mjQueue = Promise.resolve();
     function typeset(el, enabled) {
-      if (!enabled) return;
+      if (!enabled) return Promise.resolve();
       if (window.MathJax && MathJax.typesetPromise) {
-        if (MathJax.typesetClear) MathJax.typesetClear([el]);
-        MathJax.typesetPromise([el]).catch(() => {});
+        mjQueue = mjQueue.then(() => {
+          if (MathJax.typesetClear) MathJax.typesetClear([el]);
+          return MathJax.typesetPromise([el]);
+        }).catch(() => {});
+        return mjQueue;
       }
+      return Promise.resolve();
     }
 
     function normalizeFillText(str) {
@@ -1722,7 +1728,9 @@ D、指针越界
       return shuffled;
     }
 
+    var swipeSwapping = false;
     function scrollToQuestionCard() {
+      if (swipeSwapping) return;
       // 切题后把题目卡片顶部对齐到吸顶导航下方，免得跳回页面顶端
       const card = document.getElementById('pracCard');
       if (!card) return;
@@ -1747,155 +1755,13 @@ D、指针越界
       }, 650);
     }
 
-    function renderPractice() {
-      schedulePeekBuild();
-      updateTopChip();
-      const subj = getActiveSubj();
+    // 渲染一道题的卡片内容；isPeek=true 时用于左右滑动的预览卡（不可点击，不带临时多选状态）
+    function buildQuestionCard(card, subj, idx, isPeek) {
       const prog = subj.progress;
-
-      const chSel = document.getElementById('pracChapterSelect');
-      chSel.innerHTML = '';
-      const allOpt = document.createElement('option');
-      allOpt.value = 'ALL';
-      allOpt.textContent = `全部章节（共 ${subj.questions.length} 题）`;
-      chSel.appendChild(allOpt);
-      subj.chapters.forEach(ch => {
-        const cnt = subj.questions.filter(q => q.chapterId === ch.id).length;
-        const o = document.createElement('option');
-        o.value = ch.id;
-        o.textContent = `${ch.name}（${cnt} 题）`;
-        chSel.appendChild(o);
-      });
-      if (prog.chapterFilter !== 'ALL' && !subj.chapters.some(c => c.id === prog.chapterFilter)) {
-        prog.chapterFilter = 'ALL';
-      }
-      chSel.value = prog.chapterFilter;
-
-      ensureValidOrderList(subj);
-
-      const pool = getFilteredQuestions(subj);
-      const poolIds = new Set(pool.map(q => q.id));
-      const doneCount = pool.filter(q => prog.records[q.id]).length;
-      const rightCount = pool.filter(q => prog.records[q.id] && prog.records[q.id].isRight).length;
-      const rate = doneCount === 0 ? 0 : Math.round((rightCount / doneCount) * 100);
-      document.getElementById('pracStatsText').textContent = `已答 ${doneCount}/${pool.length} · 正确率 ${rate}%`;
-
-      document.getElementById('wrongCount').textContent = prog.wrongs.filter(id => poolIds.has(id)).length;
-      document.getElementById('favCount').textContent = prog.favs.filter(id => poolIds.has(id)).length;
-      document.querySelectorAll('.mode-btn').forEach(b => {
-        b.classList.toggle('active', b.dataset.mode === prog.mode);
-      });
-      const MODE_NAMES = { seq: '顺序刷题', rand: '随机刷题', wrong: '错题本', fav: '收藏', study: '背题模式' };
-      const chName = prog.chapterFilter === 'ALL' ? '' : ((subj.chapters.find(c => c.id === prog.chapterFilter) || {}).name || '');
-      document.getElementById('pracModeLabel').textContent = (MODE_NAMES[prog.mode] || '顺序刷题') + (chName ? ' · ' + chName : '');
-      if (prog.mode === 'seq') prog.seqIdx = prog.idx;
-      document.getElementById('pracShuffleOpt').checked = !!prog.shuffleOpt;
-      document.getElementById('pracAutoNext').checked = !!prog.autoNext;
-
-      const card = document.getElementById('pracCard');
-      const prevBtn = document.getElementById('pracPrevBtn');
-      const nextBtn = document.getElementById('pracNextBtn');
-      card.innerHTML = '';
-
-      if (subj.questions.length === 0) {
-        const box = document.createElement('div');
-        box.className = 'onboard-box';
-
-        const t = document.createElement('div');
-        t.className = 'onboard-title';
-        t.textContent = `当前题库「${subj.name}」还是空的`;
-
-        const sub = document.createElement('div');
-        sub.className = 'onboard-sub';
-        sub.textContent = '你可以导入 AI 整理的题库，或者直接从 GitHub 云端拉取已有题库：';
-
-        const steps = document.createElement('div');
-        steps.className = 'onboard-steps';
-        [
-          '1. 切换到「AI提示词 & 导入」，复制规范提示词',
-          '2. 把提示词和你的 PDF / Word / 图片 / 笔记一起发给任意 AI',
-          '3. 把 AI 生成的题库复制粘回网页，即可按章节重复刷题',
-          '☁️ 换新设备？直接点顶部「云同步」，输入 Token 即可一键拉取！'
-        ].forEach(txt => {
-          const d = document.createElement('div');
-          d.textContent = txt;
-          steps.appendChild(d);
-        });
-
-        const btnRow = document.createElement('div');
-        btnRow.style.display = 'flex';
-        btnRow.style.gap = '8px';
-        btnRow.style.justifyContent = 'center';
-        btnRow.style.flexWrap = 'wrap';
-
-        const goImportBtn = document.createElement('button');
-        goImportBtn.className = 'btn btn-primary';
-        goImportBtn.textContent = '去获取 AI 提示词 & 导入';
-        goImportBtn.onclick = () => switchTab('import');
-
-        const goCloudBtn = document.createElement('button');
-        goCloudBtn.className = 'btn btn-outline-primary';
-        goCloudBtn.textContent = '☁️ 从云端拉取题库';
-        goCloudBtn.onclick = openSyncModal;
-
-        const loadDemoBtn = document.createElement('button');
-        loadDemoBtn.className = 'btn';
-        loadDemoBtn.textContent = '加载 5 道体验示例题';
-        loadDemoBtn.onclick = () => {
-          const demoRaw = document.getElementById('demo-sample-bank').textContent;
-          const { items } = parseBankText(demoRaw);
-          subj.chapters = [];
-          const chMap = {};
-          items.forEach(item => {
-            if (!chMap[item.chapterName]) {
-              const chId = uid('ch');
-              chMap[item.chapterName] = chId;
-              subj.chapters.push({ id: chId, name: item.chapterName });
-            }
-            subj.questions.push({
-              id: uid('q'),
-              chapterId: chMap[item.chapterName],
-              type: item.type,
-              q: item.q,
-              opts: item.opts,
-              ans: item.ans,
-              exp: item.exp
-            });
-          });
-          rebuildOrderList(subj);
-          saveDB();
-          renderPractice();
-          showToast('已加载 5 道通用体验示例题');
-        };
-
-        btnRow.appendChild(goImportBtn);
-        btnRow.appendChild(goCloudBtn);
-        btnRow.appendChild(loadDemoBtn);
-        box.appendChild(t);
-        box.appendChild(sub);
-        box.appendChild(steps);
-        box.appendChild(btnRow);
-        card.appendChild(box);
-        prevBtn.disabled = true;
-        nextBtn.disabled = true;
-        return;
-      }
-
-      if (prog.orderList.length === 0) {
-        const empty = document.createElement('div');
-        empty.className = 'empty-state';
-        if (prog.mode === 'wrong') empty.textContent = '当前范围内没有错题，继续保持！';
-        else if (prog.mode === 'fav') empty.textContent = '当前范围内还没有收藏任何题目。';
-        else empty.textContent = '当前筛选章节下暂无题目。';
-        card.appendChild(empty);
-        prevBtn.disabled = true;
-        nextBtn.disabled = true;
-        return;
-      }
-
-      const qId = prog.orderList[prog.idx];
+      const curMulti = isPeek ? [] : tempMultiSelection;
+      const qId = prog.orderList[idx];
       const q = subj.questions.find(item => item.id === qId);
-      if (!q) return;
+      if (!q) return false;
 
       const rec = prog.records[qId];
       const isStudy = prog.mode === 'study';
@@ -1914,7 +1780,7 @@ D、指针越界
 
       const numSpan = document.createElement('span');
       numSpan.style.fontWeight = '700';
-      numSpan.textContent = `${prog.idx + 1}/${prog.orderList.length}`;
+      numSpan.textContent = `${idx + 1}/${prog.orderList.length}`;
 
       const chTag = document.createElement('span');
       chTag.className = 'q-ch-tag';
@@ -1978,7 +1844,7 @@ D、指针越界
             const pickedByUser = (rec.picked || '').includes(origLetter);
             if (isOrigCorrect) btn.classList.add('correct');
             else if (pickedByUser) btn.classList.add('wrong');
-          } else if (q.type === 'multi' && tempMultiSelection.includes(origLetter)) {
+          } else if (q.type === 'multi' && curMulti.includes(origLetter)) {
             btn.classList.add('selected');
           }
 
@@ -2031,7 +1897,7 @@ D、指针越界
           subBtn.style.width = '100%';
           subBtn.style.height = '40px';
           subBtn.textContent = '确认提交多选答案';
-          subBtn.disabled = tempMultiSelection.length === 0;
+          subBtn.disabled = curMulti.length === 0;
           subBtn.onclick = () => {
             const pickedStr = [...tempMultiSelection].sort().join('');
             const isRight = pickedStr === q.ans;
@@ -2213,11 +2079,162 @@ D、指针越界
       ansBox.appendChild(ansDetail);
       ansBox.appendChild(expDiv);
       card.appendChild(ansBox);
+      return true;
+    }
+
+    function renderPractice() {
+      window.__cardTypeset = Promise.resolve();
+      schedulePeekBuild();
+      updateTopChip();
+      const subj = getActiveSubj();
+      const prog = subj.progress;
+
+      const chSel = document.getElementById('pracChapterSelect');
+      chSel.innerHTML = '';
+      const allOpt = document.createElement('option');
+      allOpt.value = 'ALL';
+      allOpt.textContent = `全部章节（共 ${subj.questions.length} 题）`;
+      chSel.appendChild(allOpt);
+      subj.chapters.forEach(ch => {
+        const cnt = subj.questions.filter(q => q.chapterId === ch.id).length;
+        const o = document.createElement('option');
+        o.value = ch.id;
+        o.textContent = `${ch.name}（${cnt} 题）`;
+        chSel.appendChild(o);
+      });
+      if (prog.chapterFilter !== 'ALL' && !subj.chapters.some(c => c.id === prog.chapterFilter)) {
+        prog.chapterFilter = 'ALL';
+      }
+      chSel.value = prog.chapterFilter;
+
+      ensureValidOrderList(subj);
+
+      const pool = getFilteredQuestions(subj);
+      const poolIds = new Set(pool.map(q => q.id));
+      const doneCount = pool.filter(q => prog.records[q.id]).length;
+      const rightCount = pool.filter(q => prog.records[q.id] && prog.records[q.id].isRight).length;
+      const rate = doneCount === 0 ? 0 : Math.round((rightCount / doneCount) * 100);
+      document.getElementById('pracStatsText').textContent = `已答 ${doneCount}/${pool.length} · 正确率 ${rate}%`;
+
+      document.getElementById('wrongCount').textContent = prog.wrongs.filter(id => poolIds.has(id)).length;
+      document.getElementById('favCount').textContent = prog.favs.filter(id => poolIds.has(id)).length;
+      document.querySelectorAll('.mode-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.mode === prog.mode);
+      });
+      const MODE_NAMES = { seq: '顺序刷题', rand: '随机刷题', wrong: '错题本', fav: '收藏', study: '背题模式' };
+      const chName = prog.chapterFilter === 'ALL' ? '' : ((subj.chapters.find(c => c.id === prog.chapterFilter) || {}).name || '');
+      document.getElementById('pracModeLabel').textContent = (MODE_NAMES[prog.mode] || '顺序刷题') + (chName ? ' · ' + chName : '');
+      if (prog.mode === 'seq') prog.seqIdx = prog.idx;
+      document.getElementById('pracShuffleOpt').checked = !!prog.shuffleOpt;
+      document.getElementById('pracAutoNext').checked = !!prog.autoNext;
+
+      const card = document.getElementById('pracCard');
+      const prevBtn = document.getElementById('pracPrevBtn');
+      const nextBtn = document.getElementById('pracNextBtn');
+      card.innerHTML = '';
+
+      if (subj.questions.length === 0) {
+        const box = document.createElement('div');
+        box.className = 'onboard-box';
+
+        const t = document.createElement('div');
+        t.className = 'onboard-title';
+        t.textContent = `当前题库「${subj.name}」还是空的`;
+
+        const sub = document.createElement('div');
+        sub.className = 'onboard-sub';
+        sub.textContent = '你可以导入 AI 整理的题库，或者直接从 GitHub 云端拉取已有题库：';
+
+        const steps = document.createElement('div');
+        steps.className = 'onboard-steps';
+        [
+          '1. 切换到「AI提示词 & 导入」，复制规范提示词',
+          '2. 把提示词和你的 PDF / Word / 图片 / 笔记一起发给任意 AI',
+          '3. 把 AI 生成的题库复制粘回网页，即可按章节重复刷题',
+          '☁️ 换新设备？直接点顶部「云同步」，输入 Token 即可一键拉取！'
+        ].forEach(txt => {
+          const d = document.createElement('div');
+          d.textContent = txt;
+          steps.appendChild(d);
+        });
+
+        const btnRow = document.createElement('div');
+        btnRow.style.display = 'flex';
+        btnRow.style.gap = '8px';
+        btnRow.style.justifyContent = 'center';
+        btnRow.style.flexWrap = 'wrap';
+
+        const goImportBtn = document.createElement('button');
+        goImportBtn.className = 'btn btn-primary';
+        goImportBtn.textContent = '去获取 AI 提示词 & 导入';
+        goImportBtn.onclick = () => switchTab('import');
+
+        const goCloudBtn = document.createElement('button');
+        goCloudBtn.className = 'btn btn-outline-primary';
+        goCloudBtn.textContent = '☁️ 从云端拉取题库';
+        goCloudBtn.onclick = openSyncModal;
+
+        const loadDemoBtn = document.createElement('button');
+        loadDemoBtn.className = 'btn';
+        loadDemoBtn.textContent = '加载 5 道体验示例题';
+        loadDemoBtn.onclick = () => {
+          const demoRaw = document.getElementById('demo-sample-bank').textContent;
+          const { items } = parseBankText(demoRaw);
+          subj.chapters = [];
+          const chMap = {};
+          items.forEach(item => {
+            if (!chMap[item.chapterName]) {
+              const chId = uid('ch');
+              chMap[item.chapterName] = chId;
+              subj.chapters.push({ id: chId, name: item.chapterName });
+            }
+            subj.questions.push({
+              id: uid('q'),
+              chapterId: chMap[item.chapterName],
+              type: item.type,
+              q: item.q,
+              opts: item.opts,
+              ans: item.ans,
+              exp: item.exp
+            });
+          });
+          rebuildOrderList(subj);
+          saveDB();
+          renderPractice();
+          showToast('已加载 5 道通用体验示例题');
+        };
+
+        btnRow.appendChild(goImportBtn);
+        btnRow.appendChild(goCloudBtn);
+        btnRow.appendChild(loadDemoBtn);
+        box.appendChild(t);
+        box.appendChild(sub);
+        box.appendChild(steps);
+        box.appendChild(btnRow);
+        card.appendChild(box);
+        prevBtn.disabled = true;
+        nextBtn.disabled = true;
+        return;
+      }
+
+      if (prog.orderList.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'empty-state';
+        if (prog.mode === 'wrong') empty.textContent = '当前范围内没有错题，继续保持！';
+        else if (prog.mode === 'fav') empty.textContent = '当前范围内还没有收藏任何题目。';
+        else empty.textContent = '当前筛选章节下暂无题目。';
+        card.appendChild(empty);
+        prevBtn.disabled = true;
+        nextBtn.disabled = true;
+        return;
+      }
+
+      if (!buildQuestionCard(card, subj, prog.idx, false)) return;
 
       prevBtn.disabled = prog.idx <= 0;
       nextBtn.disabled = prog.idx >= prog.orderList.length - 1;
 
-      typeset(card, subj.enableLatex);
+      window.__cardTypeset = typeset(card, subj.enableLatex);
     }
 
     document.getElementById('pracChapterSelect').onchange = e => {
@@ -2329,80 +2346,14 @@ D、指针越界
       el.classList.remove('has-q');
       const prog = subj.progress;
       if (i < 0 || i >= prog.orderList.length) return false;
-      const q = subj.questions.find(item => item.id === prog.orderList[i]);
-      if (!q) return false;
-      const rec = prog.records[q.id];
-      const isStudy = prog.mode === 'study';
-      const chObj = subj.chapters.find(c => c.id === q.chapterId);
-
-      const header = document.createElement('div');
-      header.className = 'q-header';
-      const meta = document.createElement('div');
-      meta.className = 'q-meta';
-      const typeTag = document.createElement('span');
-      typeTag.className = 'q-type-tag ' + q.type;
-      typeTag.textContent = TYPE_LABELS[q.type] || '单选题';
-      const numSpan = document.createElement('span');
-      numSpan.style.fontWeight = '700';
-      numSpan.textContent = `${i + 1}/${prog.orderList.length}`;
-      const chTag = document.createElement('span');
-      chTag.className = 'q-ch-tag';
-      chTag.textContent = chObj ? chObj.name : '未分类';
-      meta.appendChild(typeTag);
-      meta.appendChild(numSpan);
-      meta.appendChild(chTag);
-      header.appendChild(meta);
-      const actions = document.createElement('div');
-      actions.className = 'q-actions';
-      const favBtn = document.createElement('span');
-      favBtn.className = 'btn btn-sm' + (prog.favs.includes(q.id) ? ' btn-outline-primary' : '');
-      favBtn.textContent = prog.favs.includes(q.id) ? '★ 已收藏' : '☆ 收藏';
-      const editBtn = document.createElement('span');
-      editBtn.className = 'btn btn-sm';
-      editBtn.textContent = '✏️ 编辑';
-      actions.appendChild(favBtn);
-      actions.appendChild(editBtn);
-      header.appendChild(actions);
-      el.appendChild(header);
-
-      const stem = document.createElement('div');
-      stem.className = 'q-stem';
-      stem.textContent = q.q || '';
-      el.appendChild(stem);
-
-      if ((q.type === 'single' || q.type === 'multi' || q.type === 'judge') && Array.isArray(q.opts)) {
-        const optList = document.createElement('div');
-        optList.className = 'options-list';
-        getDisplayOptOrder(subj, q).forEach((origLetter, dispIdx) => {
-          const box = document.createElement('div');
-          box.className = 'opt-item';
-          const isOrigCorrect = (q.ans || '').includes(origLetter);
-          if (isStudy || rec) {
-            if (isOrigCorrect) box.classList.add('correct');
-            else if (rec && (rec.picked || '').includes(origLetter)) box.classList.add('wrong');
-          }
-          const badge = document.createElement('span');
-          badge.className = 'opt-badge' + (q.type === 'multi' ? ' square' : '');
-          badge.textContent = LETTERS[dispIdx];
-          const textSpan = document.createElement('span');
-          textSpan.className = 'opt-text';
-          textSpan.textContent = q.opts[LETTERS.indexOf(origLetter)] || '';
-          box.appendChild(badge);
-          box.appendChild(textSpan);
-          optList.appendChild(box);
-        });
-        el.appendChild(optList);
-      } else {
-        const tip = document.createElement('div');
-        tip.className = 'peek-tip';
-        tip.textContent = q.type === 'fill' ? '（填空题，松手后作答）' : '（简答题，松手后作答）';
-        el.appendChild(tip);
-      }
+      if (!buildQuestionCard(el, subj, i, true)) { el.innerHTML = ''; return false; }
       el.classList.add('has-q');
       return true;
     }
 
+    var swipeBusy = false;
     function buildPeeks() {
+      if (swipeBusy) { schedulePeekBuild(); return; }
       const prevEl = document.getElementById('pracPeekPrev');
       const nextEl = document.getElementById('pracPeekNext');
       if (!prevEl || !nextEl) return;
@@ -2498,10 +2449,24 @@ D、指针越界
         const fast = Math.abs(dx) > 40 && Math.abs(dx) / Math.max(1, Date.now() - st) > 0.45;
         if ((Math.abs(dx) > w * 0.25 || fast) && hasNeighbor(dir)) {
           state = 'anim';
+          swipeBusy = true;
           setX(-dir * (w + GAP), true);
           setTimeout(() => {
+            // 卡片在屏外时先渲染好新题并排版公式，再与预览卡无缝互换，避免跳动
+            swipeSwapping = true;
             document.getElementById(dir > 0 ? 'pracNextBtn' : 'pracPrevBtn').click();
-            reset();
+            swipeSwapping = false;
+            const done = window.__cardTypeset || Promise.resolve();
+            Promise.race([done, new Promise(r => setTimeout(r, 800))]).then(() => {
+              requestAnimationFrame(() => {
+                reset();
+                swipeBusy = false;
+                buildPeeks();
+                const nav = document.querySelector('.app-nav');
+                const navH = nav ? nav.getBoundingClientRect().height : 0;
+                if (card.getBoundingClientRect().top < navH) scrollToQuestionCard();
+              });
+            });
           }, 270);
         } else {
           state = 'anim';
