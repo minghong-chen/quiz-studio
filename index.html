@@ -1769,14 +1769,18 @@ D、指针越界
       if (subj.progress.idx >= subj.progress.orderList.length - 1) return;
       cancelAutoNext();
       autoNextTimer = setTimeout(() => {
-        if (currentTab === 'practice' && subj.progress.idx < subj.progress.orderList.length - 1) {
+        autoNextTimer = null;
+        if (currentTab !== 'practice') return;
+        if (document.querySelector('.modal-mask.open')) return;
+        if (window.__swipeGo && window.__swipeGo(1)) return; // 预览卡已就绪：直接滑过去
+        if (subj.progress.idx < subj.progress.orderList.length - 1) {
           subj.progress.idx++;
           tempMultiSelection = [];
           saveDB();
           renderPractice();
           scrollToQuestionCard();
         }
-      }, 650);
+      }, 200);
     }
 
     // 渲染一道题的卡片内容；isPeek=true 时用于左右滑动的预览卡（不可点击，不带临时多选状态）
@@ -2472,6 +2476,16 @@ D、指针越界
         const dir = dx < 0 ? 1 : -1;
         const fast = Math.abs(dx) > 40 && Math.abs(dx) / Math.max(1, Date.now() - st) > 0.45;
         if ((Math.abs(dx) > w * 0.25 || fast) && hasNeighbor(dir)) {
+          slideTo(dir);
+        } else {
+          state = 'anim';
+          setX(0, true);
+          setTimeout(reset, 270);
+        }
+      }
+      // 带滑动动画切到相邻题（手势和“答对自动下一题”共用）
+      function slideTo(dir) {
+          const w = card.offsetWidth;
           state = 'anim';
           swipeBusy = true;
           setX(-dir * (w + GAP), true);
@@ -2492,12 +2506,12 @@ D、指针越界
               });
             });
           }, 270);
-        } else {
-          state = 'anim';
-          setX(0, true);
-          setTimeout(reset, 270);
-        }
       }
+      window.__swipeGo = function (dir) {
+        if (state !== 'idle' || !hasNeighbor(dir) || !card.offsetWidth) return false;
+        slideTo(dir);
+        return true;
+      };
       wrap.addEventListener('touchend', finish, { passive: true });
       wrap.addEventListener('touchcancel', finish, { passive: true });
     })();
