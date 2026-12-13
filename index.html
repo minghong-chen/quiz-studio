@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>通用刷题宝 · 云同步版</title>
+  <title>小&amp;陈刷题宝</title>
   <script>
     window.MathJax = {
       tex: {
@@ -898,7 +898,7 @@
   <div class="app-nav">
     <div class="app-nav-inner">
       <div class="brand-row">
-        <div class="brand-title">通用刷题宝</div>
+        <div class="brand-title">小&amp;陈刷题宝</div>
         <div class="brand-right">
           <div class="cloud-chip" id="topCloudBtn" title="GitHub Gist 跨设备云同步">☁️ 云同步</div>
           <div class="brand-sub" id="topSubjChip" title="点击切换或管理题库">题库：加载中...</div>
@@ -3589,7 +3589,7 @@ ${expRule}${batchRule}
       DB.updatedAt = new Date().toISOString();
       const totalQ = DB.subjects.reduce((acc, s) => acc + s.questions.length, 0);
       const payload = {
-        description: `通用刷题宝云端备份（${DB.subjects.length} 个题库 / 共 ${totalQ} 题）`,
+        description: `小&陈刷题宝云端备份（${DB.subjects.length} 个题库 / 共 ${totalQ} 题）`,
         public: false,
         files: {
           [GIST_FILENAME]: {
