@@ -257,6 +257,13 @@
       white-space: nowrap;
     }
     .prac-settings-box { max-width: 480px; }
+    .app-nav .prac-compact {
+      margin: 8px 0 0;
+      box-shadow: none;
+      background: #f7f8fa;
+      padding: 8px 10px;
+    }
+    #pracSettingsBtn { white-space: nowrap; flex-shrink: 0; }
     .prac-set-label {
       font-size: 12px;
       color: var(--sub);
@@ -889,17 +896,6 @@
           <div class="brand-sub" id="topSubjChip" title="点击切换或管理题库">题库：加载中...</div>
         </div>
       </div>
-      <div class="tab-row">
-        <button class="tab-btn active" data-tab="practice">开始刷题</button>
-        <button class="tab-btn" data-tab="chapters">章节与题库</button>
-        <button class="tab-btn" data-tab="import">AI提示词 &amp; 导入</button>
-      </div>
-    </div>
-  </div>
-
-  <div class="container">
-    <!-- ================= 视图一：开始刷题 ================= -->
-    <div class="view-panel active" id="view-practice">
       <div class="card prac-compact">
         <div class="prac-compact-info">
           <span class="prac-mode-label" id="pracModeLabel">顺序刷题</span>
@@ -907,40 +903,12 @@
         </div>
         <button class="btn btn-sm" id="pracSettingsBtn" aria-label="刷题设置">⚙️ 设置</button>
       </div>
+    </div>
+  </div>
 
-      <div class="modal-mask" id="pracSettingsModal">
-        <div class="modal-box prac-settings-box">
-          <div class="modal-head">
-            <span>刷题设置</span>
-            <button class="btn btn-sm btn-primary" id="closePracSettingsBtn">完成</button>
-          </div>
-          <div class="modal-body">
-        <div class="prac-set-label">章节范围</div>
-        <div class="prac-filter-row">
-          <select id="pracChapterSelect"></select>
-        </div>
-        <div class="prac-set-label">刷题模式</div>
-        <div class="mode-bar">
-          <button class="mode-btn active" data-mode="seq">顺序刷题</button>
-          <button class="mode-btn" data-mode="rand">随机刷题</button>
-          <button class="mode-btn" data-mode="wrong">错题本 (<span id="wrongCount">0</span>)</button>
-          <button class="mode-btn" data-mode="fav">收藏 (<span id="favCount">0</span>)</button>
-          <button class="mode-btn" data-mode="study">背题模式</button>
-        </div>
-        <div class="toggles-row">
-          <label class="toggle-wrap">
-            <input type="checkbox" id="pracShuffleOpt" />
-            选项乱序
-          </label>
-          <label class="toggle-wrap">
-            <input type="checkbox" id="pracAutoNext" />
-            答对自动下一题
-          </label>
-        </div>
-          </div>
-        </div>
-      </div>
-
+  <div class="container">
+    <!-- ================= 视图一：开始刷题 ================= -->
+    <div class="view-panel active" id="view-practice">
       <div class="swipe-wrap" id="pracSwipeWrap">
         <div class="card swipe-peek" id="pracPeekPrev" aria-hidden="true" inert></div>
         <div class="card" id="pracCard"></div>
@@ -1091,6 +1059,46 @@
   </div>
 
   <!-- ================= 弹窗1：答题卡 ================= -->
+  <!-- ================= 弹窗0：设置（页面切换 + 刷题设置） ================= -->
+      <div class="modal-mask" id="pracSettingsModal">
+        <div class="modal-box prac-settings-box">
+          <div class="modal-head">
+            <span>设置</span>
+            <button class="btn btn-sm btn-primary" id="closePracSettingsBtn">完成</button>
+          </div>
+          <div class="modal-body">
+        <div class="prac-set-label">页面</div>
+      <div class="tab-row" style="margin-bottom:12px;">
+        <button class="tab-btn active" data-tab="practice">开始刷题</button>
+        <button class="tab-btn" data-tab="chapters">章节与题库</button>
+        <button class="tab-btn" data-tab="import">AI提示词 &amp; 导入</button>
+      </div>
+        <div class="prac-set-label">章节范围</div>
+        <div class="prac-filter-row">
+          <select id="pracChapterSelect"></select>
+        </div>
+        <div class="prac-set-label">刷题模式</div>
+        <div class="mode-bar">
+          <button class="mode-btn active" data-mode="seq">顺序刷题</button>
+          <button class="mode-btn" data-mode="rand">随机刷题</button>
+          <button class="mode-btn" data-mode="wrong">错题本 (<span id="wrongCount">0</span>)</button>
+          <button class="mode-btn" data-mode="fav">收藏 (<span id="favCount">0</span>)</button>
+          <button class="mode-btn" data-mode="study">背题模式</button>
+        </div>
+        <div class="toggles-row">
+          <label class="toggle-wrap">
+            <input type="checkbox" id="pracShuffleOpt" />
+            选项乱序
+          </label>
+          <label class="toggle-wrap">
+            <input type="checkbox" id="pracAutoNext" />
+            答对自动下一题
+          </label>
+        </div>
+          </div>
+        </div>
+      </div>
+
   <div class="modal-mask" id="sheetModal">
     <div class="modal-box">
       <div class="modal-head">
@@ -1613,6 +1621,11 @@ D、指针越界
       });
       document.getElementById('pracBottomNav').style.display = tabName === 'practice' ? 'block' : 'none';
 
+      const statsPill = document.getElementById('pracStatsText');
+      statsPill.style.display = tabName === 'practice' ? '' : 'none';
+      if (tabName !== 'practice') {
+        document.getElementById('pracModeLabel').textContent = tabName === 'chapters' ? '章节与题库' : 'AI提示词 & 导入';
+      }
       if (tabName === 'practice') {
         resetToSeqMode();
         renderPractice();
@@ -1643,7 +1656,10 @@ D、指针越界
     };
 
     document.querySelectorAll('.tab-btn').forEach(btn => {
-      btn.onclick = () => switchTab(btn.dataset.tab);
+      btn.onclick = () => {
+        document.getElementById('pracSettingsModal').classList.remove('open');
+        switchTab(btn.dataset.tab);
+      };
     });
     document.getElementById('topSubjChip').onclick = () => switchTab('chapters');
 
