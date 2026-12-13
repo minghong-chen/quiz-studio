@@ -2209,6 +2209,46 @@ D、指针越界
       else if (e.key === 'ArrowRight') document.getElementById('pracNextBtn').click();
     });
 
+    // 手机端：在题目卡片上左右滑动切换上一题 / 下一题
+    (function initSwipeNav() {
+      const card = document.getElementById('pracCard');
+      if (!card) return;
+      let sx = 0, sy = 0, st = 0, tracking = false;
+      function inHScroll(el) {
+        // 从长公式、输入框或可横向滚动的区域开始的滑动不切题
+        while (el && el !== card) {
+          if (el.tagName === 'MJX-CONTAINER' || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)) return true;
+          if (el.scrollWidth > el.clientWidth + 2) {
+            const ox = getComputedStyle(el).overflowX;
+            if (ox === 'auto' || ox === 'scroll') return true;
+          }
+          el = el.parentElement;
+        }
+        return false;
+      }
+      card.addEventListener('touchstart', e => {
+        tracking = false;
+        if (currentTab !== 'practice' || e.touches.length !== 1) return;
+        if (document.querySelector('.modal-mask.open')) return;
+        if (inHScroll(e.target)) return;
+        sx = e.touches[0].clientX;
+        sy = e.touches[0].clientY;
+        st = Date.now();
+        tracking = true;
+      }, { passive: true });
+      card.addEventListener('touchend', e => {
+        if (!tracking) return;
+        tracking = false;
+        const t = e.changedTouches[0];
+        const dx = t.clientX - sx, dy = t.clientY - sy;
+        if (Date.now() - st > 800) return;
+        if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+        const btn = document.getElementById(dx < 0 ? 'pracNextBtn' : 'pracPrevBtn');
+        if (btn && !btn.disabled) btn.click();
+      }, { passive: true });
+      card.addEventListener('touchcancel', () => { tracking = false; }, { passive: true });
+    })();
+
     // ================= 视图二：章节与题库管理 =================
     function renderChapterView() {
       updateTopChip();
