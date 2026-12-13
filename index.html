@@ -444,6 +444,7 @@
 
     .opt-text {
       flex: 1;
+      min-width: 0;
       white-space: pre-wrap;
       word-break: break-word;
       padding-top: 1px;
@@ -881,6 +882,13 @@
       overflow-y: hidden;
       vertical-align: middle;
     }
+    /* 行内公式也要能横向滚动：inline 元素上 overflow 不生效，改 inline-block */
+    mjx-container:not([display="true"]) {
+      display: inline-block;
+      vertical-align: middle;
+    }
+    mjx-container[display="true"] { display: block; }
+    .opt-text, .q-stem, .exp-box, .fill-wrap { min-width: 0; max-width: 100%; }
   </style>
 </head>
 <body>
