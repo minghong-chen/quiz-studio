@@ -230,7 +230,34 @@
       border-color: var(--primary);
     }
 
-    /* 刷题控制栏 */
+    /* 刷题控制栏（精简条 + 设置弹窗） */
+    .prac-compact {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 12px;
+    }
+    .prac-compact-info {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      flex-wrap: wrap;
+    }
+    .prac-mode-label {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--primary);
+      white-space: nowrap;
+    }
+    .prac-settings-box { max-width: 480px; }
+    .prac-set-label {
+      font-size: 12px;
+      color: var(--sub);
+      margin: 2px 0 6px;
+    }
+    .swipe-peek .q-actions .btn { pointer-events: none; }
     .prac-filter-row {
       display: flex;
       gap: 8px;
@@ -868,11 +895,26 @@
   <div class="container">
     <!-- ================= 视图一：开始刷题 ================= -->
     <div class="view-panel active" id="view-practice">
-      <div class="card">
+      <div class="card prac-compact">
+        <div class="prac-compact-info">
+          <span class="prac-mode-label" id="pracModeLabel">顺序刷题</span>
+          <span class="stats-pill" id="pracStatsText">已答 0/0 · 0%</span>
+        </div>
+        <button class="btn btn-sm" id="pracSettingsBtn" aria-label="刷题设置">⚙️ 设置</button>
+      </div>
+
+      <div class="modal-mask" id="pracSettingsModal">
+        <div class="modal-box prac-settings-box">
+          <div class="modal-head">
+            <span>刷题设置</span>
+            <button class="btn btn-sm btn-primary" id="closePracSettingsBtn">完成</button>
+          </div>
+          <div class="modal-body">
+        <div class="prac-set-label">章节范围</div>
         <div class="prac-filter-row">
           <select id="pracChapterSelect"></select>
-          <div class="stats-pill" id="pracStatsText">已答 0/0 · 0%</div>
         </div>
+        <div class="prac-set-label">刷题模式</div>
         <div class="mode-bar">
           <button class="mode-btn active" data-mode="seq">顺序刷题</button>
           <button class="mode-btn" data-mode="rand">随机刷题</button>
@@ -889,6 +931,8 @@
             <input type="checkbox" id="pracAutoNext" />
             答对自动下一题
           </label>
+        </div>
+          </div>
         </div>
       </div>
 
@@ -1558,10 +1602,34 @@ D、指针越界
       });
       document.getElementById('pracBottomNav').style.display = tabName === 'practice' ? 'block' : 'none';
 
-      if (tabName === 'practice') renderPractice();
+      if (tabName === 'practice') {
+        resetToSeqMode();
+        renderPractice();
+      }
       else if (tabName === 'chapters') renderChapterView();
       else if (tabName === 'import') renderImportView();
     }
+
+    // 进入「开始刷题」时默认回到顺序刷题，并回到上次顺序刷题的位置
+    function resetToSeqMode() {
+      try {
+        const subj = getActiveSubj();
+        if (!subj || !subj.progress || subj.progress.mode === 'seq') return;
+        const prog = subj.progress;
+        prog.mode = 'seq';
+        rebuildOrderList(subj);
+        const back = typeof prog.seqIdx === 'number' ? prog.seqIdx : 0;
+        prog.idx = Math.max(0, Math.min(back, prog.orderList.length - 1));
+        saveDB();
+      } catch (err) { /* 数据异常时保持原状 */ }
+    }
+
+    document.getElementById('pracSettingsBtn').onclick = () => {
+      document.getElementById('pracSettingsModal').classList.add('open');
+    };
+    document.getElementById('closePracSettingsBtn').onclick = () => {
+      document.getElementById('pracSettingsModal').classList.remove('open');
+    };
 
     document.querySelectorAll('.tab-btn').forEach(btn => {
       btn.onclick = () => switchTab(btn.dataset.tab);
@@ -1712,6 +1780,10 @@ D、指针越界
       document.querySelectorAll('.mode-btn').forEach(b => {
         b.classList.toggle('active', b.dataset.mode === prog.mode);
       });
+      const MODE_NAMES = { seq: '顺序刷题', rand: '随机刷题', wrong: '错题本', fav: '收藏', study: '背题模式' };
+      const chName = prog.chapterFilter === 'ALL' ? '' : ((subj.chapters.find(c => c.id === prog.chapterFilter) || {}).name || '');
+      document.getElementById('pracModeLabel').textContent = (MODE_NAMES[prog.mode] || '顺序刷题') + (chName ? ' · ' + chName : '');
+      if (prog.mode === 'seq') prog.seqIdx = prog.idx;
       document.getElementById('pracShuffleOpt').checked = !!prog.shuffleOpt;
       document.getElementById('pracAutoNext').checked = !!prog.autoNext;
 
@@ -2275,6 +2347,17 @@ D、指针越界
       meta.appendChild(numSpan);
       meta.appendChild(chTag);
       header.appendChild(meta);
+      const actions = document.createElement('div');
+      actions.className = 'q-actions';
+      const favBtn = document.createElement('span');
+      favBtn.className = 'btn btn-sm' + (prog.favs.includes(q.id) ? ' btn-outline-primary' : '');
+      favBtn.textContent = prog.favs.includes(q.id) ? '★ 已收藏' : '☆ 收藏';
+      const editBtn = document.createElement('span');
+      editBtn.className = 'btn btn-sm';
+      editBtn.textContent = '✏️ 编辑';
+      actions.appendChild(favBtn);
+      actions.appendChild(editBtn);
+      header.appendChild(actions);
       el.appendChild(header);
 
       const stem = document.createElement('div');
@@ -3695,7 +3778,7 @@ ${expRule}${batchRule}
     };
 
     // 弹窗遮罩关闭
-    ['sheetModal', 'qListModal', 'editQModal', 'syncModal'].forEach(id => {
+    ['sheetModal', 'qListModal', 'editQModal', 'syncModal', 'pracSettingsModal'].forEach(id => {
       document.getElementById(id).onclick = e => {
         if (e.target.id === id) {
           if (id === 'qListModal') managingChapterId = null;
@@ -3707,6 +3790,7 @@ ${expRule}${batchRule}
 
     // 启动初始化
     loadDB();
+    resetToSeqMode();
     renderPractice();
   </script>
 </body>
