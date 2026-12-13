@@ -1619,6 +1619,16 @@ D、指针越界
       return shuffled;
     }
 
+    function scrollToQuestionCard() {
+      // 切题后把题目卡片顶部对齐到吸顶导航下方，免得跳回页面顶端
+      const card = document.getElementById('pracCard');
+      if (!card) return;
+      const nav = document.querySelector('.app-nav');
+      const navH = nav ? nav.getBoundingClientRect().height : 0;
+      const top = card.getBoundingClientRect().top + window.pageYOffset - navH - 8;
+      window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+    }
+
     function scheduleAutoNext(subj) {
       if (!subj.progress.autoNext) return;
       if (subj.progress.idx >= subj.progress.orderList.length - 1) return;
@@ -1629,6 +1639,7 @@ D、指针越界
           tempMultiSelection = [];
           saveDB();
           renderPractice();
+          scrollToQuestionCard();
         }
       }, 650);
     }
@@ -2143,7 +2154,7 @@ D、指针越界
         tempMultiSelection = [];
         saveDB();
         renderPractice();
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        scrollToQuestionCard();
       }
     };
 
@@ -2155,7 +2166,7 @@ D、指针越界
         tempMultiSelection = [];
         saveDB();
         renderPractice();
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        scrollToQuestionCard();
       }
     };
 
@@ -2179,6 +2190,7 @@ D、指针越界
           saveDB();
           document.getElementById('sheetModal').classList.remove('open');
           renderPractice();
+          scrollToQuestionCard();
         };
         grid.appendChild(dot);
       });
