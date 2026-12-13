@@ -3148,12 +3148,13 @@ ${expRule}${batchRule}
         targetSubj = DB.subjects.find(s => s.id === targetVal);
       }
 
-      const existingStems = new Set(targetSubj.questions.map(q => q.q.trim()));
+      const makeDedupeKey = item => `${item.q.trim()}||${(item.opts || []).map(o => o.trim()).join('||')}`;
+      const existingStems = new Set(targetSubj.questions.map(makeDedupeKey));
       let addedCount = 0;
       let skippedCount = 0;
 
       lastParsedResult.items.forEach(item => {
-        if (dedupe && existingStems.has(item.q.trim())) {
+        if (dedupe && existingStems.has(makeDedupeKey(item))) {
           skippedCount++;
           return;
         }
@@ -3172,7 +3173,7 @@ ${expRule}${batchRule}
           ans: item.ans,
           exp: item.exp
         });
-        existingStems.add(item.q.trim());
+        existingStems.add(makeDedupeKey(item));
         addedCount++;
       });
 
