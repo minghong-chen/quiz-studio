@@ -154,6 +154,32 @@
       margin-bottom: 12px;
     }
 
+    /* 刷题卡片左右滑动（跟手 + 两侧预览） */
+    .swipe-wrap {
+      position: relative;
+      overflow: hidden;
+      margin: -6px -6px 6px;
+      padding: 6px;
+    }
+    .swipe-wrap > #pracCard { margin-bottom: 0; }
+    .swipe-peek {
+      position: absolute;
+      top: 6px;
+      left: 6px;
+      right: 6px;
+      margin: 0;
+      pointer-events: none;
+      visibility: hidden;
+    }
+    #pracPeekPrev { transform: translateX(calc(-100% - 18px)); }
+    #pracPeekNext { transform: translateX(calc(100% + 18px)); }
+    .swipe-wrap.dragging .swipe-peek.has-q { visibility: visible; }
+    .swipe-peek .peek-tip {
+      font-size: 13px;
+      color: var(--sub);
+      padding: 10px 0 4px;
+    }
+
     .card-title {
       font-size: 16px;
       font-weight: 700;
@@ -866,7 +892,11 @@
         </div>
       </div>
 
-      <div class="card" id="pracCard"></div>
+      <div class="swipe-wrap" id="pracSwipeWrap">
+        <div class="card swipe-peek" id="pracPeekPrev" aria-hidden="true"></div>
+        <div class="card" id="pracCard"></div>
+        <div class="card swipe-peek" id="pracPeekNext" aria-hidden="true"></div>
+      </div>
     </div>
 
     <!-- ================= 视图二：章节与题库管理 ================= -->
@@ -1645,6 +1675,7 @@ D、指针越界
     }
 
     function renderPractice() {
+      schedulePeekBuild();
       updateTopChip();
       const subj = getActiveSubj();
       const prog = subj.progress;
@@ -2209,14 +2240,110 @@ D、指针越界
       else if (e.key === 'ArrowRight') document.getElementById('pracNextBtn').click();
     });
 
-    // 手机端：在题目卡片上左右滑动切换上一题 / 下一题
+    // 手机端：题目卡片跟手左右滑动，滑到一半能看到上一题 / 下一题
+    var peekTimer = null;
+    function schedulePeekBuild() {
+      clearTimeout(peekTimer);
+      peekTimer = setTimeout(buildPeeks, 120);
+    }
+
+    function fillPeek(el, subj, i) {
+      el.innerHTML = '';
+      el.classList.remove('has-q');
+      const prog = subj.progress;
+      if (i < 0 || i >= prog.orderList.length) return false;
+      const q = subj.questions.find(item => item.id === prog.orderList[i]);
+      if (!q) return false;
+      const rec = prog.records[q.id];
+      const isStudy = prog.mode === 'study';
+      const chObj = subj.chapters.find(c => c.id === q.chapterId);
+
+      const header = document.createElement('div');
+      header.className = 'q-header';
+      const meta = document.createElement('div');
+      meta.className = 'q-meta';
+      const typeTag = document.createElement('span');
+      typeTag.className = 'q-type-tag ' + q.type;
+      typeTag.textContent = TYPE_LABELS[q.type] || '单选题';
+      const numSpan = document.createElement('span');
+      numSpan.style.fontWeight = '700';
+      numSpan.textContent = `${i + 1}/${prog.orderList.length}`;
+      const chTag = document.createElement('span');
+      chTag.className = 'q-ch-tag';
+      chTag.textContent = chObj ? chObj.name : '未分类';
+      meta.appendChild(typeTag);
+      meta.appendChild(numSpan);
+      meta.appendChild(chTag);
+      header.appendChild(meta);
+      el.appendChild(header);
+
+      const stem = document.createElement('div');
+      stem.className = 'q-stem';
+      stem.textContent = q.q || '';
+      el.appendChild(stem);
+
+      if ((q.type === 'single' || q.type === 'multi' || q.type === 'judge') && Array.isArray(q.opts)) {
+        const optList = document.createElement('div');
+        optList.className = 'options-list';
+        getDisplayOptOrder(subj, q).forEach((origLetter, dispIdx) => {
+          const box = document.createElement('div');
+          box.className = 'opt-item';
+          const isOrigCorrect = (q.ans || '').includes(origLetter);
+          if (isStudy || rec) {
+            if (isOrigCorrect) box.classList.add('correct');
+            else if (rec && (rec.picked || '').includes(origLetter)) box.classList.add('wrong');
+          }
+          const badge = document.createElement('span');
+          badge.className = 'opt-badge' + (q.type === 'multi' ? ' square' : '');
+          badge.textContent = LETTERS[dispIdx];
+          const textSpan = document.createElement('span');
+          textSpan.className = 'opt-text';
+          textSpan.textContent = q.opts[LETTERS.indexOf(origLetter)] || '';
+          box.appendChild(badge);
+          box.appendChild(textSpan);
+          optList.appendChild(box);
+        });
+        el.appendChild(optList);
+      } else {
+        const tip = document.createElement('div');
+        tip.className = 'peek-tip';
+        tip.textContent = q.type === 'fill' ? '（填空题，松手后作答）' : '（简答题，松手后作答）';
+        el.appendChild(tip);
+      }
+      el.classList.add('has-q');
+      return true;
+    }
+
+    function buildPeeks() {
+      const prevEl = document.getElementById('pracPeekPrev');
+      const nextEl = document.getElementById('pracPeekNext');
+      if (!prevEl || !nextEl) return;
+      if (currentTab !== 'practice') return;
+      try {
+        const subj = getActiveSubj();
+        const idx = subj.progress.idx;
+        if (fillPeek(prevEl, subj, idx - 1)) typeset(prevEl, subj.enableLatex);
+        if (fillPeek(nextEl, subj, idx + 1)) typeset(nextEl, subj.enableLatex);
+      } catch (err) {
+        prevEl.innerHTML = '';
+        nextEl.innerHTML = '';
+        prevEl.classList.remove('has-q');
+        nextEl.classList.remove('has-q');
+      }
+    }
+
     (function initSwipeNav() {
+      const wrap = document.getElementById('pracSwipeWrap');
       const card = document.getElementById('pracCard');
-      if (!card) return;
-      let sx = 0, sy = 0, st = 0, tracking = false;
+      const peekPrev = document.getElementById('pracPeekPrev');
+      const peekNext = document.getElementById('pracPeekNext');
+      if (!wrap || !card) return;
+      const GAP = 18;
+      let sx = 0, sy = 0, st = 0, dx = 0, state = 'idle'; // idle | pending | drag | anim
+
       function inHScroll(el) {
-        // 从长公式、输入框或可横向滚动的区域开始的滑动不切题
-        while (el && el !== card) {
+        // 从长公式、输入框或可横向滚动区域开始的滑动不切题
+        while (el && el !== wrap) {
           if (el.tagName === 'MJX-CONTAINER' || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)) return true;
           if (el.scrollWidth > el.clientWidth + 2) {
             const ox = getComputedStyle(el).overflowX;
@@ -2226,27 +2353,76 @@ D、指针越界
         }
         return false;
       }
-      card.addEventListener('touchstart', e => {
-        tracking = false;
+      function setX(x, animate) {
+        const tr = animate ? 'transform 0.26s ease-out' : 'none';
+        [card, peekPrev, peekNext].forEach(el => { el.style.transition = tr; });
+        card.style.transform = x ? `translateX(${x}px)` : '';
+        peekPrev.style.transform = `translateX(calc(-100% - ${GAP}px + ${x}px))`;
+        peekNext.style.transform = `translateX(calc(100% + ${GAP}px + ${x}px))`;
+      }
+      function reset() {
+        setX(0, false);
+        [card, peekPrev, peekNext].forEach(el => { el.style.transition = ''; el.style.transform = ''; });
+        wrap.classList.remove('dragging');
+        state = 'idle';
+      }
+      function hasNeighbor(dir) {
+        const btn = document.getElementById(dir > 0 ? 'pracNextBtn' : 'pracPrevBtn');
+        const peek = dir > 0 ? peekNext : peekPrev;
+        return btn && !btn.disabled && peek.classList.contains('has-q');
+      }
+
+      wrap.addEventListener('touchstart', e => {
+        if (state === 'anim') return;
+        state = 'idle';
         if (currentTab !== 'practice' || e.touches.length !== 1) return;
         if (document.querySelector('.modal-mask.open')) return;
         if (inHScroll(e.target)) return;
         sx = e.touches[0].clientX;
         sy = e.touches[0].clientY;
         st = Date.now();
-        tracking = true;
+        dx = 0;
+        state = 'pending';
       }, { passive: true });
-      card.addEventListener('touchend', e => {
-        if (!tracking) return;
-        tracking = false;
-        const t = e.changedTouches[0];
-        const dx = t.clientX - sx, dy = t.clientY - sy;
-        if (Date.now() - st > 800) return;
-        if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-        const btn = document.getElementById(dx < 0 ? 'pracNextBtn' : 'pracPrevBtn');
-        if (btn && !btn.disabled) btn.click();
-      }, { passive: true });
-      card.addEventListener('touchcancel', () => { tracking = false; }, { passive: true });
+
+      wrap.addEventListener('touchmove', e => {
+        if (state !== 'pending' && state !== 'drag') return;
+        const t = e.touches[0];
+        const mx = t.clientX - sx, my = t.clientY - sy;
+        if (state === 'pending') {
+          if (Math.abs(mx) < 8 && Math.abs(my) < 8) return;
+          if (Math.abs(mx) <= Math.abs(my)) { state = 'idle'; return; } // 竖向滚动，交给页面
+          state = 'drag';
+          cancelAutoNext();
+          wrap.classList.add('dragging');
+        }
+        e.preventDefault();
+        dx = mx;
+        const dir = dx < 0 ? 1 : -1;
+        if (!hasNeighbor(dir)) dx = dx / 3; // 首尾题阻尼
+        setX(dx, false);
+      }, { passive: false });
+
+      function finish() {
+        if (state !== 'drag') { if (state === 'pending') state = 'idle'; return; }
+        const w = card.offsetWidth;
+        const dir = dx < 0 ? 1 : -1;
+        const fast = Math.abs(dx) > 40 && Math.abs(dx) / Math.max(1, Date.now() - st) > 0.45;
+        if ((Math.abs(dx) > w * 0.25 || fast) && hasNeighbor(dir)) {
+          state = 'anim';
+          setX(-dir * (w + GAP), true);
+          setTimeout(() => {
+            document.getElementById(dir > 0 ? 'pracNextBtn' : 'pracPrevBtn').click();
+            reset();
+          }, 270);
+        } else {
+          state = 'anim';
+          setX(0, true);
+          setTimeout(reset, 270);
+        }
+      }
+      wrap.addEventListener('touchend', finish, { passive: true });
+      wrap.addEventListener('touchcancel', finish, { passive: true });
     })();
 
     // ================= 视图二：章节与题库管理 =================
