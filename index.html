@@ -169,11 +169,10 @@
       right: 6px;
       margin: 0;
       pointer-events: none;
-      visibility: hidden;
     }
+    .swipe-peek:not(.has-q) { visibility: hidden; }
     #pracPeekPrev { transform: translateX(calc(-100% - 18px)); }
     #pracPeekNext { transform: translateX(calc(100% + 18px)); }
-    .swipe-wrap.dragging .swipe-peek.has-q { visibility: visible; }
     .swipe-peek .peek-tip {
       font-size: 13px;
       color: var(--sub);
