@@ -888,6 +888,13 @@
       vertical-align: middle;
     }
     mjx-container[display="true"] { display: block; }
+    /* 不显示公式下方的滚动条（手机仍可手指左右划） */
+    mjx-container { scrollbar-width: none; }
+    mjx-container::-webkit-scrollbar { display: none; }
+    /* 电脑（鼠标指针）上不做横向滚动，公式完整显示 */
+    @media (hover: hover) and (pointer: fine) {
+      mjx-container { overflow: visible; max-width: none; }
+    }
     .opt-text, .q-stem, .exp-box, .fill-wrap { min-width: 0; max-width: 100%; }
   </style>
 </head>
