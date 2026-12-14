@@ -2720,7 +2720,23 @@ D、指针越界
         btns.appendChild(mgrBtn);
         btns.appendChild(upBtn);
         btns.appendChild(downBtn);
+        const clrBtn = document.createElement('button');
+        clrBtn.className = 'btn btn-sm';
+        clrBtn.textContent = '清空本章记录';
+        clrBtn.disabled = done === 0;
+        clrBtn.onclick = () => {
+          if (!confirm(`确定清空“${ch.name}”的做题记录吗？\n本章已刷题数、正确率和错题本会清零，题目和收藏保留。`)) return;
+          const ids = new Set(subj.questions.filter(q => q.chapterId === ch.id).map(q => q.id));
+          const prog = subj.progress;
+          ids.forEach(id => { delete prog.records[id]; });
+          prog.wrongs = (prog.wrongs || []).filter(id => !ids.has(id));
+          saveDB();
+          renderChapterView();
+          showToast(`已清空“${ch.name}”的刷题记录`);
+        };
+
         btns.appendChild(renBtn);
+        btns.appendChild(clrBtn);
         btns.appendChild(delBtn);
 
         item.appendChild(top);
