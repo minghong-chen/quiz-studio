@@ -1783,6 +1783,39 @@ D、指针越界
       }, 200);
     }
 
+    // 复制当前题目（按屏幕上的选项顺序），方便粘贴去问 AI；未作答时不带答案
+    async function copyQuestionForAI(subj, q) {
+      const lines = ['这道题我不太会，请帮我讲解：', '', `【${TYPE_LABELS[q.type] || '单选题'}】${q.q}`];
+      const answered = !!subj.progress.records[q.id] || subj.progress.mode === 'study';
+      if (q.type === 'single' || q.type === 'multi' || q.type === 'judge') {
+        const order = getDisplayOptOrder(subj, q);
+        const disp = [];
+        order.forEach((origLetter, i) => {
+          lines.push(`${LETTERS[i]}. ${q.opts[LETTERS.indexOf(origLetter)] || ''}`);
+          if ((q.ans || '').includes(origLetter)) disp.push(LETTERS[i]);
+        });
+        if (answered) lines.push('', `参考答案：${disp.join('')}`);
+      } else if (answered && q.ans) {
+        lines.push('', `参考答案：${q.ans}`);
+      }
+      if (answered && q.exp) lines.push(`题库解析：${q.exp}`);
+      const txt = lines.join('\n');
+      try {
+        await navigator.clipboard.writeText(txt);
+      } catch (e) {
+        const ta = document.createElement('textarea');
+        ta.value = txt;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); } catch (e2) {}
+        ta.remove();
+      }
+      showToast('题目已复制，可以粘贴去问 AI 了');
+    }
+
     // 渲染一道题的卡片内容；isPeek=true 时用于左右滑动的预览卡（不可点击，不带临时多选状态）
     function buildQuestionCard(card, subj, idx, isPeek) {
       const prog = subj.progress;
@@ -1836,8 +1869,14 @@ D、指针越界
       editBtn.textContent = '✏️ 编辑';
       editBtn.onclick = () => openEditQModal(q.id);
 
+      const copyBtn = document.createElement('button');
+      copyBtn.className = 'btn btn-sm';
+      copyBtn.textContent = '📋 复制';
+      copyBtn.onclick = () => copyQuestionForAI(subj, q);
+
       actions.appendChild(favBtn);
       actions.appendChild(editBtn);
+      actions.appendChild(copyBtn);
 
       header.appendChild(meta);
       header.appendChild(actions);
