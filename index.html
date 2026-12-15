@@ -385,8 +385,37 @@
 
     .q-actions {
       display: flex;
+      flex-wrap: wrap;
       gap: 6px;
       align-items: center;
+    }
+    .q-del-armed { background: var(--danger) !important; border-color: var(--danger) !important; color: #fff !important; }
+    .undo-bar {
+      position: fixed;
+      left: 50%;
+      bottom: 96px;
+      transform: translateX(-50%);
+      display: none;
+      align-items: center;
+      gap: 12px;
+      background: rgba(0, 0, 0, 0.86);
+      color: #fff;
+      padding: 8px 10px 8px 16px;
+      border-radius: 22px;
+      font-size: 13px;
+      z-index: 210;
+      max-width: 90%;
+    }
+    .undo-bar.show { display: flex; }
+    .undo-bar button {
+      border: none;
+      background: #fff;
+      color: #111;
+      font-weight: 700;
+      border-radius: 16px;
+      padding: 5px 12px;
+      font-size: 13px;
+      cursor: pointer;
     }
 
     .q-stem {
@@ -902,6 +931,7 @@
 </head>
 <body>
   <div class="toast" id="toast"></div>
+  <div class="undo-bar" id="undoBar"><span id="undoBarText"></span><button type="button" id="undoBarBtn">撤销</button></div>
 
   <!-- 顶部主导航 -->
   <div class="app-nav">
@@ -1883,9 +1913,30 @@ D、指针越界
       copyBtn.textContent = '📋 复制';
       copyBtn.onclick = () => copyQuestionForAI(subj, q);
 
+      const delQBtn = document.createElement('button');
+      delQBtn.className = 'btn btn-sm btn-outline-danger';
+      delQBtn.textContent = '🗑 删除';
+      delQBtn.onclick = () => {
+        if (!delQBtn.dataset.armed) {
+          delQBtn.dataset.armed = '1';
+          delQBtn.classList.add('q-del-armed');
+          delQBtn.textContent = '再点一次确认';
+          clearTimeout(delQBtn._t);
+          delQBtn._t = setTimeout(() => {
+            delete delQBtn.dataset.armed;
+            delQBtn.classList.remove('q-del-armed');
+            delQBtn.textContent = '🗑 删除';
+          }, 3000);
+          return;
+        }
+        clearTimeout(delQBtn._t);
+        deleteQuestionInPractice(subj, q.id);
+      };
+
       actions.appendChild(favBtn);
       actions.appendChild(editBtn);
       actions.appendChild(copyBtn);
+      actions.appendChild(delQBtn);
 
       header.appendChild(meta);
       header.appendChild(actions);
@@ -3003,6 +3054,60 @@ D、指针越界
       });
 
       typeset(body, subj.enableLatex);
+    }
+
+    let undoDeleteTimer = null;
+    function deleteQuestionInPractice(subj, qId) {
+      const qIndex = subj.questions.findIndex(item => item.id === qId);
+      if (qIndex < 0) return;
+      const prog = subj.progress;
+      const snap = {
+        subjId: subj.id,
+        q: subj.questions[qIndex],
+        qIndex,
+        hasRec: Object.prototype.hasOwnProperty.call(prog.records, qId),
+        rec: prog.records[qId],
+        hasOptMap: Object.prototype.hasOwnProperty.call(prog.optMaps, qId),
+        optMap: prog.optMaps[qId],
+        wrongPos: prog.wrongs.indexOf(qId),
+        favPos: prog.favs.indexOf(qId),
+        orderList: prog.orderList.slice(),
+        idx: prog.idx
+      };
+      subj.questions.splice(qIndex, 1);
+      prog.wrongs = prog.wrongs.filter(id => id !== qId);
+      prog.favs = prog.favs.filter(id => id !== qId);
+      delete prog.records[qId];
+      delete prog.optMaps[qId];
+      prog.orderList = prog.orderList.filter(id => id !== qId);
+      if (prog.idx >= prog.orderList.length) prog.idx = Math.max(0, prog.orderList.length - 1);
+      tempMultiSelection = [];
+      saveDB();
+      renderPractice();
+
+      const bar = document.getElementById('undoBar');
+      document.getElementById('undoBarText').textContent = '已删除 1 道题';
+      bar.classList.add('show');
+      clearTimeout(undoDeleteTimer);
+      undoDeleteTimer = setTimeout(() => bar.classList.remove('show'), 6000);
+      document.getElementById('undoBarBtn').onclick = () => {
+        clearTimeout(undoDeleteTimer);
+        bar.classList.remove('show');
+        const s2 = DB.subjects.find(x => x.id === snap.subjId);
+        if (!s2 || s2.questions.some(item => item.id === snap.q.id)) return;
+        const p2 = s2.progress;
+        s2.questions.splice(Math.min(snap.qIndex, s2.questions.length), 0, snap.q);
+        if (snap.hasRec) p2.records[snap.q.id] = snap.rec;
+        if (snap.hasOptMap) p2.optMaps[snap.q.id] = snap.optMap;
+        if (snap.wrongPos >= 0) p2.wrongs.splice(Math.min(snap.wrongPos, p2.wrongs.length), 0, snap.q.id);
+        if (snap.favPos >= 0) p2.favs.splice(Math.min(snap.favPos, p2.favs.length), 0, snap.q.id);
+        p2.orderList = snap.orderList;
+        p2.idx = snap.idx;
+        tempMultiSelection = [];
+        saveDB();
+        renderPractice();
+        showToast('已恢复');
+      };
     }
 
     function deleteQuestionsByIds(ids) {
