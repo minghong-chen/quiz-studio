@@ -370,6 +370,11 @@
     .q-type-tag.judge { background: #13c2c2; }
     .q-type-tag.fill { background: #fa8c16; }
     .q-type-tag.short { background: #eb2f96; }
+    .q-type-tag.calc { background: #2f54eb; }
+    .md-table-wrap { max-width: 100%; overflow-x: auto; margin: 6px 0; -webkit-overflow-scrolling: touch; }
+    .md-table { border-collapse: collapse; font-size: 14px; white-space: normal; color: inherit; font-weight: normal; }
+    .md-table th, .md-table td { border: 1px solid #d9d9d9; padding: 5px 9px; text-align: center; white-space: nowrap; }
+    .md-table th { background: #f5f7fa; font-weight: 700; white-space: normal; min-width: 3.5em; }
 
     .q-ch-tag {
       font-size: 12px;
@@ -1175,6 +1180,7 @@
             <option value="judge">判断题</option>
             <option value="fill">填空题</option>
             <option value="short">简答题</option>
+            <option value="calc">计算题</option>
           </select>
           <label style="font-size:12px; display:flex; align-items:center; gap:4px; cursor:pointer;">
             <input type="checkbox" id="qListSelectAll" /> 全选
@@ -1211,6 +1217,7 @@
             <option value="judge">判断题</option>
             <option value="fill">填空题</option>
             <option value="short">简答题</option>
+            <option value="calc">计算题</option>
           </select>
         </div>
         <div class="form-group">
@@ -1344,8 +1351,87 @@ D、指针越界
       multi: '多选题',
       judge: '判断题',
       fill: '填空题',
-      short: '简答题'
+      short: '简答题',
+      calc: '计算题'
     };
+
+    function isTableRow(line) {
+      const t = line.trim();
+      return t.length > 1 && (t.startsWith('|') || t.startsWith('｜')) && /[|｜]$/.test(t);
+    }
+    function splitTableRow(line) {
+      let t = line.trim().replace(/｜/g, '|');
+      if (t.startsWith('|')) t = t.slice(1);
+      if (t.endsWith('|')) t = t.slice(0, -1);
+      return t.split('|').map(c => c.trim());
+    }
+    function isTableSep(line) {
+      const cells = splitTableRow(line);
+      return cells.length > 0 && cells.every(c => /^:?-{2,}:?$/.test(c.replace(/\s/g, '')));
+    }
+    // 安全渲染：普通文字用文本节点，Markdown 表格用 DOM 构建
+    function setRichText(el, text) {
+      el.textContent = '';
+      const lines = String(text == null ? '' : text).split(/\r?\n/);
+      let buf = [];
+      const flush = () => {
+        if (buf.length) {
+          el.appendChild(document.createTextNode(buf.join('\n')));
+          buf = [];
+        }
+      };
+      let i = 0;
+      while (i < lines.length) {
+        if (isTableRow(lines[i]) && i + 1 < lines.length && isTableRow(lines[i + 1]) && isTableSep(lines[i + 1])) {
+          if (buf.length && buf[buf.length - 1] === '') buf.pop();
+          flush();
+          const head = splitTableRow(lines[i]);
+          const aligns = splitTableRow(lines[i + 1]).map(c => {
+            const t = c.replace(/\s/g, '');
+            if (t.startsWith(':') && t.endsWith(':')) return 'center';
+            if (t.endsWith(':')) return 'right';
+            if (t.startsWith(':')) return 'left';
+            return '';
+          });
+          const wrap = document.createElement('div');
+          wrap.className = 'md-table-wrap';
+          const table = document.createElement('table');
+          table.className = 'md-table';
+          const thead = document.createElement('thead');
+          const htr = document.createElement('tr');
+          head.forEach((c, k) => {
+            const th = document.createElement('th');
+            th.textContent = c;
+            if (aligns[k]) th.style.textAlign = aligns[k];
+            htr.appendChild(th);
+          });
+          thead.appendChild(htr);
+          table.appendChild(thead);
+          const tbody = document.createElement('tbody');
+          i += 2;
+          while (i < lines.length && isTableRow(lines[i])) {
+            const tr = document.createElement('tr');
+            const cells = splitTableRow(lines[i]);
+            for (let k = 0; k < head.length; k++) {
+              const td = document.createElement('td');
+              td.textContent = cells[k] || '';
+              if (aligns[k]) td.style.textAlign = aligns[k];
+              tr.appendChild(td);
+            }
+            tbody.appendChild(tr);
+            i++;
+          }
+          table.appendChild(tbody);
+          wrap.appendChild(table);
+          el.appendChild(wrap);
+          if (i < lines.length && lines[i] === '') i++;
+          continue;
+        }
+        buf.push(lines[i]);
+        i++;
+      }
+      flush();
+    }
 
     function uid(prefix = 'id') {
       return prefix + '_' + Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
@@ -1426,7 +1512,7 @@ D、指针越界
         } else if (cur.type === 'fill') {
           cur.opts = [];
           cur.ans = ansRaw.replace(/｜/g, '|').split('|').map(s => s.trim()).filter(Boolean).join('|');
-        } else if (cur.type === 'short') {
+        } else if (cur.type === 'short' || cur.type === 'calc') {
           cur.opts = [];
           cur.ans = ansRaw;
         } else {
@@ -1496,7 +1582,8 @@ D、指针越界
           if (/多/.test(t)) cur.type = 'multi';
           else if (/判/.test(t)) cur.type = 'judge';
           else if (/填/.test(t)) cur.type = 'fill';
-          else if (/简|问|论|算|名/.test(t)) cur.type = 'short';
+          else if (/计算|算/.test(t)) cur.type = 'calc';
+          else if (/简|问|论|名/.test(t)) cur.type = 'short';
           else cur.type = 'single';
           field = null;
           continue;
@@ -1944,7 +2031,7 @@ D、指针越界
 
       const stem = document.createElement('div');
       stem.className = 'q-stem';
-      stem.textContent = q.q;
+      setRichText(stem, q.q);
       card.appendChild(stem);
 
       let ansDisplayText = '';
@@ -2085,7 +2172,7 @@ D、指针越界
             card.appendChild(row);
           }
         }
-      } else if (q.type === 'short') {
+      } else if (q.type === 'short' || q.type === 'calc') {
         ansDisplayText = q.ans;
         if (!isStudy) {
           const note = document.createElement('textarea');
@@ -2196,11 +2283,11 @@ D、指针越界
 
       const ansDetail = document.createElement('div');
       ansDetail.className = 'ans-detail';
-      ansDetail.textContent = `【答案】${ansDisplayText}`;
+      setRichText(ansDetail, `【答案】${ansDisplayText}`);
 
       const expDiv = document.createElement('div');
       expDiv.className = 'exp-text';
-      expDiv.textContent = `【解析】${q.exp || '暂无解析'}`;
+      setRichText(expDiv, `【解析】${q.exp || '暂无解析'}`);
 
       ansBox.appendChild(ansRow);
       ansBox.appendChild(ansDetail);
@@ -3235,9 +3322,9 @@ D、指针越界
         inp.placeholder = '输入填空答案...';
         inp.oninput = e => { editAnsData = e.target.value; };
         ansWrap.appendChild(inp);
-      } else if (type === 'short') {
+      } else if (type === 'short' || type === 'calc') {
         optsGroup.style.display = 'none';
-        ansLabel.textContent = '参考答案要点';
+        ansLabel.textContent = type === 'calc' ? '参考答案（计算过程与结果）' : '参考答案要点';
         const ta = document.createElement('textarea');
         ta.rows = 4;
         ta.value = (editAnsData === 'A' || editAnsData === 'B') && !editingQId ? '' : editAnsData;
@@ -3338,8 +3425,8 @@ D、指针越界
       } else if (type === 'fill') {
         finalAns = finalAns.replace(/｜/g, '|').split('|').map(s => s.trim()).filter(Boolean).join('|');
         if (!finalAns) return alert('请填写填空题的正确答案！');
-      } else if (type === 'short') {
-        if (!finalAns) return alert('请填写简答题的参考答案！');
+      } else if (type === 'short' || type === 'calc') {
+        if (!finalAns) return alert(`请填写${TYPE_LABELS[type]}的参考答案！`);
       }
 
       if (editingQId) {
@@ -3453,16 +3540,29 @@ D、内存泄漏
 【题目】请简述……的主要原则。
 【答案】参考答案要点……
 【解析】补充记忆提示……
+
+【章节】第一章 示例章节
+【题型】计算题
+【题目】已知两组数据如下表，求两组的平均值之差。
+
+| 组别 | 数值1 | 数值2 |
+|---|---|---|
+| 甲 | 10 | 20 |
+| 乙 | 30 | 40 |
+
+【答案】甲组平均 15，乙组平均 35，差值为 20。
+【解析】先分别求平均值，再相减。
 ===题库结束===
 
 【必须严格遵守的格式规范】
 1. 章节归类：
 ${chRule}
 2. 题型与标签规范：
-   - 【题型】只能填写以下五种之一：单选题、多选题、判断题、填空题、简答题。
+   - 【题型】只能填写以下六种之一：单选题、多选题、判断题、填空题、简答题、计算题。
    - 题干放在【题目】后面，不要在【题目】里加“1.”之类的题号，且务必保留空白括号（ ），千万不要把答案填进题干括号里！
-   - 单选题与多选题选项按 A、B、C、D...（最多到 H）换行排列，字母后统一用顿号“、”；判断题、填空题、简答题不要写 A/B 选项。
-   - 答案写法：单选填单个大写字母（如 C）；多选连写字母无空格（如 ABC）；判断填“正确”或“错误”；填空多空用“|”分隔（如 北京|东）；简答直接写参考答案。
+   - 单选题与多选题选项按 A、B、C、D...（最多到 H）换行排列，字母后统一用顿号“、”；判断题、填空题、简答题、计算题不要写 A/B 选项。
+   - 答案写法：单选填单个大写字母（如 C）；多选连写字母无空格（如 ABC）；判断填“正确”或“错误”；填空多空用“|”分隔（如 北京|东）；简答直接写参考答案；计算题写出计算过程与最终结果。
+   - 题干、答案或解析里如有表格，用 Markdown 表格书写（首行表头，第二行 |---|---| 分隔，每行以 | 开头和结尾），表格前后各空一行。
 ${latexRule}
 ${expRule}${batchRule}
 
@@ -3570,7 +3670,7 @@ ${expRule}${batchRule}
         return;
       }
 
-      const counts = { single: 0, multi: 0, judge: 0, fill: 0, short: 0 };
+      const counts = { single: 0, multi: 0, judge: 0, fill: 0, short: 0, calc: 0 };
       res.items.forEach(i => { counts[i.type] = (counts[i.type] || 0) + 1; });
       const breakdown = Object.entries(counts)
         .filter(([, v]) => v > 0)
