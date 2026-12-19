@@ -175,6 +175,7 @@
       right: 6px;
       margin: 0;
       pointer-events: none;
+      overflow: hidden; /* 预览卡里的长公式不许伸出卡片、压到当前题上 */
     }
     .swipe-peek:not(.has-q) { visibility: hidden; }
     #pracPeekPrev { transform: translateX(calc(-100% - 18px)); }
@@ -930,6 +931,10 @@
     /* 电脑（鼠标指针）上不做横向滚动，公式完整显示 */
     @media (hover: hover) and (pointer: fine) {
       mjx-container { overflow: visible; max-width: none; }
+      /* 极长的独占一行公式：超出卡片宽度时在卡片内横向滚动，不伸出卡片 */
+      mjx-container[display="true"] { overflow-x: auto; max-width: 100%; scrollbar-width: thin; }
+      mjx-container[display="true"]::-webkit-scrollbar { display: block; height: 6px; }
+      mjx-container[display="true"]::-webkit-scrollbar-thumb { background: #d0d4db; border-radius: 3px; }
     }
     .opt-text, .q-stem, .exp-box, .fill-wrap { min-width: 0; max-width: 100%; }
   </style>
